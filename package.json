@@ -1,0 +1,57 @@
+{
+  "name": "docground",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "dev:api": "tsx watch --env-file=.env apps/api/src/server.ts",
+    "dev:worker": "tsx --env-file=.env apps/worker/src/worker.ts",
+    "dev:web": "npm run dev -w @docground/web",
+    "api": "tsx apps/api/src/server.ts",
+    "worker": "tsx apps/worker/src/worker.ts",
+    "migrate": "tsx packages/database/migrate.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck -w @docground/web",
+    "test": "node --experimental-strip-types --test tests/core.test.ts tests/auth-client.test.ts tests/cloudflare.test.ts tests/answering.test.ts tests/chat-request.test.ts tests/library-routing.test.ts tests/history.test.ts tests/supabase-storage.test.ts tests/answer-details.test.ts tests/quality-improvements.test.ts tests/conversation-flow.test.ts tests/resource-controls.test.ts tests/cache-safety.test.ts tests/provider-resilience.test.ts tests/product-experience.test.ts tests/ui-experience.test.ts",
+    "build": "npm run build -w @docground/web",
+    "start": "docker compose up --build",
+    "migrate:local": "tsx --env-file=.env packages/database/migrate.ts",
+    "test:live": "node --env-file-if-exists=.env --experimental-strip-types --test tests/live/*.test.ts",
+    "test:parser": "node --experimental-strip-types --test tests/parser.test.ts",
+    "dev:infra": "docker compose -f compose.yaml -f compose.dev.yaml up -d --no-deps --build storage worker",
+    "check:ai": "node --env-file-if-exists=.env --experimental-strip-types packages/providers/check-cloudflare.ts",
+    "check:groq": "node --env-file=.env.render.local --experimental-strip-types packages/providers/check-groq.ts",
+    "check:storage": "node --env-file=.env.render.local --experimental-strip-types packages/providers/check-supabase.ts",
+    "migrate:review": "tsx --env-file=.env.render.local packages/database/migrate.ts",
+    "test:system": "tsx --test tests/system/database-controls.test.ts",
+    "metrics:review": "tsx --env-file=.env.render.local scripts/report-ai-usage.ts",
+    "test:system:docker": "node scripts/check-system-db.mjs",
+    "check:schema": "tsx scripts/verify-review-schema.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^3.0.0",
+    "@azure/storage-blob": "^12.28.0",
+    "ai": "^6.0.0",
+    "better-auth": "^1.4.0",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.2",
+    "pg": "^8.16.0",
+    "pino": "^9.6.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3"
+  }
+}
