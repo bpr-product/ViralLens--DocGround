@@ -1,5 +1,8 @@
 # System design: bounded, evidence-first document intelligence
 
+> Current release note: see [submission verification](submission-verification.md) and [provider resilience](provider-resilience.md). The architecture below describes the earlier integrated baseline; the latest implementation also has independent Groq generation accounting, explicit text-search degradation, scoped document aliases and source-based rates before semantic planning. The diagram is a baseline overview, not the exact latest request sequence.
+
+
 ## Status and scope
 
 Integrated candidate based on the operator's latest UI commit `e2ded4061614675bd970871ca12915b82412753a`. Existing application, accounts, history, active versions, private originals, embeddings, hosting and lockfile retained. Migration 004 adds only resource-control and cache tables, indexes, policies and a revision-invalidation trigger. Migrations 001–003 are unchanged. No new managed infrastructure or paid provider. Full compilation, isolated PostgreSQL integration and hosted acceptance remain explicit release gates.

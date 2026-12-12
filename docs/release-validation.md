@@ -1,5 +1,8 @@
 # Engineered release validation — 2026-12-12
 
+> Current status: [submission verification](submission-verification.md) supersedes earlier pending CI/build/deployment statements. The following entries preserve historical development evidence and limitations; they are not the current release gate status.
+
+
 Baseline: `e2ded4061614675bd970871ca12915b82412753a` (latest supplied UI source archive). Original source files retained; dependency lockfile and prior three migrations unchanged. One additive migration is required. No production data or hosting settings modified by the authoring environment.
 
 | Gate | Evidence |

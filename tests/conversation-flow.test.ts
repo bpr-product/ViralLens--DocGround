@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {contentScope,contextualQuestion,contextualTurn,routeQuestion,guidanceFor,provenanceAnswer,resolveDocument,metadataAnswer,type DocumentContext,type HistoryTurn} from '../packages/rag/routing.ts';
+import {contentScope,contextualQuestion,contextualTurn,routeQuestion,guidanceFor,provenanceAnswer,resolveDocument,documentSummaryScope,metadataAnswer,type DocumentContext,type HistoryTurn} from '../packages/rag/routing.ts';
 import {answerFromEvidence,reviewedSubset} from '../packages/rag/answering.ts';
 import {intentInput,validateIntent,routeFromIntent,plannedReference,attributedReply,conversationReply,plannedQuery,plannedPrompt,plannedCoverage,initialRoute,intentDomain,referenceHistory,validateCatalogCoverage,validateIntentReview,canonicalIntent,resolveIntentPlan,type IntentPlan} from '../packages/rag/intent.ts';
 import {groundedUnitCost,groundedPriceComparison} from '../packages/rag/grounded-cost.ts';
@@ -411,4 +411,58 @@ test('valid active topical predicates are not silently normalized into catalog o
     assert.equal(result.intent,'clarify');
     await assert.rejects(resolveIntentPlan(input,{plan:async()=>{throw new AppError(503,'AI_PROVIDER_LIMIT','limited',true);},review:async()=>{throw Error('unexpected');}}),{code:'AI_PROVIDER_LIMIT'});
     await assert.rejects(resolveIntentPlan(input,{plan:async()=>{throw new AppError(503,'AI_INVALID_RESPONSE','invalid transport schema',true);},review:async()=>{throw Error('unexpected');}}),{code:'AI_INVALID_RESPONSE'});
+});
+
+test('singular upload dates route directly to scoped metadata; compound content stays planned',()=>{
+    for(const q of ['When did I upload Northbridge_Materials_Procurement_Handbook.pdf?','When did I upload "employee policy.pdf"?','When was Roof.pdf uploaded?','When did I upload that?'])assert.deepEqual(initialRoute(q),{kind:'metadata',field:'uploaded'},q);
+    assert.deepEqual(initialRoute('When did I upload the latest version of Roof.pdf?'),{kind:'metadata',field:'version_uploaded'});
+    for(const q of ['When did I upload this and what does the report contain?','When did I upload Roof.pdf and summarize employee policy.pdf?','When was the policy issued according to Roof.pdf?','What are the dates stated in Roof.pdf?'])assert.equal(initialRoute(q).kind,'content',q);
+    assert.equal(resolveDocument('When did I upload "employee policy.pdf"?',docs,[],null)?.id,'policy');
+    assert.equal(resolveDocument('When did I upload unknown.pdf?',docs,[],null),undefined);
+});
+
+
+test('natural file-level questions separate operation from the authorized document label',()=>{
+    const handbook={id:'north',name:'Northbridge_Materials_Procurement_Handbook.pdf',versionId:'v1',status:'ready'};
+    const scopeDocs=[handbook,...docs];
+    for(const q of ['when did i upload this northbridge documenrt?','when did i upload northdridge pdf ?', 'When did I upload Northbridge?', 'When did I uplaod my Northbridge document?','When was the Northbridge report uploaded?']){
+        assert.deepEqual(initialRoute(q),{kind:'metadata',field:'uploaded'},q);
+        assert.equal(resolveDocument(q,scopeDocs,[],null)?.id,'north',q);
+    }
+    for(const q of ['how many pages does it has ?', 'How many pages does this Northbridge PDF have?', 'What is the page count of the Northbridge document?']){
+        assert.deepEqual(initialRoute(q),{kind:'metadata',field:'pages'},q);
+        assert.equal(resolveDocument(q,[handbook],[],null)?.id,'north',q);
+    }
+    assert.deepEqual(initialRoute('give me all the documents i have uplaoded ?'),{kind:'metadata',field:'list'});
+    assert.equal(resolveDocument('When did I upload a completely different document?',[handbook],[],null),undefined);
+    assert.equal(resolveDocument('When did I upload Missing.pdf?',[handbook],[],null),undefined);
+    assert.equal(resolveDocument('When did I upload northdridge pdf ?',scopeDocs,[],['catalog']),undefined);
+    assert.equal(resolveDocument('When did I upload Northbridge PDF?',[handbook,{...handbook,id:'north2',name:'Northbridge_Inventory.pdf'}],[],null),undefined);
+    for(const q of ['When did I upload this and what does the report contain?','How many pages does the warranty section have?','When was this report created?','When did I upload the report and what is its effective date?','When did I upload all documents?','Which documents are related to roof geometry?'])assert.equal(initialRoute(q).kind,'content',q);
+});
+
+test('catalog-to-content conversation resolves file pronouns without reusing failed turns as evidence',()=>{
+    const handbook:LibraryRow={id:'north',name:'Northbridge_Materials_Procurement_Handbook.pdf',versionId:'v1',status:'ready',firstUploadedAt:'2026-12-12T18:22:23.436Z',versionUploadedAt:'2026-12-12T18:22:23.436Z',pageCount:3,byteSize:'32958',versionNumber:1};
+    const refs=[{documentId:handbook.id,documentName:handbook.name,versionId:'v1'}];
+    const turn:HistoryTurn={question:'give me all the documents i have uplaoded ?',answer:handbook.name,status:'metadata',contextRole:'discovery',sources:refs};
+    const failed:HistoryTurn={question:'how many pages does it has ?',answer:'',status:'clarification_required',sources:[]};
+    const pageQuestion='how many pages does it has ?';
+    assert.equal(resolveDocument(pageQuestion,[handbook],[turn],null)?.id,handbook.id);
+    const pages=metadataAnswer('pages',[handbook],handbook.id);
+    assert.equal(pages.metadataSources?.[0]?.value,'3');
+    const pageTurn:HistoryTurn={question:pageQuestion,answer:pages.claims.map(c=>c.text).join(' '),status:'metadata',contextRole:'subject',sources:refs};
+    assert.deepEqual(documentSummaryScope('give me a summary of it ?',[handbook],[turn,pageTurn],null),{scope:['north'],clarify:false});
+    assert.deepEqual(documentSummaryScope('give me a summary of it ?',[handbook],[turn,failed],null),{scope:['north'],clarify:false});
+    assert.deepEqual(documentSummaryScope('Summarize the northdridge document',[handbook,...docs],[],null),{scope:['north'],clarify:false});
+    assert.deepEqual(documentSummaryScope('Summarize the document',[handbook,...docs],[turn],null),{scope:['north'],clarify:false});
+    assert.deepEqual(documentSummaryScope('Summarize this document',[handbook,...docs],[],null),{scope:null,clarify:true});
+    assert.equal(documentSummaryScope('Summarize roofing installation steps',[handbook],[],null),undefined);
+    assert.equal(documentSummaryScope('Give me a summary of it',docs,[previous],null),undefined);
+    const missing:HistoryTurn={...failed,question:'When did I upload Missing.pdf?'};
+    assert.equal(resolveDocument(pageQuestion,[handbook],[missing],null),undefined);
+    assert.deepEqual(documentSummaryScope('Summarize it',[handbook],[missing],null),{scope:null,clarify:true});
+    assert.equal(resolveDocument(pageQuestion,[{...handbook,versionId:'v2'}],[turn],null),undefined);
+    const upload=metadataAnswer('uploaded',[handbook],handbook.id);
+    assert.equal(upload.metadataSources?.[0]?.value,'2026-12-12T18:22:23.436Z');
+    assert.equal(upload.citations.length,0);
 });

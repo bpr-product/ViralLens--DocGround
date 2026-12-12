@@ -3,6 +3,7 @@ import { AppError } from '../core/errors.ts';
 import { trace } from '../core/trace.ts';
 import { guidanceFor, routeQuestion, isCapabilityQuestion, type DocumentContext, type HistoryTurn, type Route } from './routing.ts';
 import { libraryOperations,libraryMetrics,libraryFilters,libraryOrders,decodeAdditionalLibraryQueries,catalogTaskKey,type LibraryQuery } from './library-query.ts';
+import { documentRequest } from './document-requests.ts';
 
 export const intents = ['content','inventory','updates','uploaded','version_uploaded','status','pages','size','library_query','provenance','social','recall','capability','original_file_metadata','clarify','outside_scope'] as const;
 export const intentDomains=['catalog','document','attribution','conversation','application','clarification'] as const;
@@ -31,6 +32,7 @@ export function intentInput(question: string, documents: DocumentContext[], hist
         turns: history.slice(-8).map((t,i)=>({
             turn:i+1, question:t.question.slice(0,700), status:t.answer.status,
             contextRole:t.answer.contextRole??'subject',
+            canReferToDocument:['answered','conflicting_evidence','metadata'].includes(t.answer.status)&&!!(t.answer.subjectSources??[...t.answer.citations,...(t.answer.metadataSources??[])]).some(c=>[...documents,...accepted].some(d=>d.id===c.documentId&&d.versionId===c.versionId)),
             resultDomain:t.answer.status==='metadata'?'catalog':t.answer.contextRole==='provenance'?'attribution':t.answer.status==='guidance'?'conversation':'document',
             recordFields:[...new Set((t.answer.metadataSources??[]).map(s=>s.field))].slice(0,8),
             sources:[...new Set((t.answer.subjectSources??[...t.answer.citations,...(t.answer.metadataSources??[])]).filter(c=>[...documents,...accepted].some(d=>d.id===c.documentId&&d.versionId===c.versionId)).map(c=>c.documentName))].slice(0,8),
@@ -281,6 +283,8 @@ export function plannedCoverage(plan:IntentPlan|undefined,ready:number):'page'|'
  * inventory/help operations and historical compatibility. Discovery must
  * pass the same semantic content-predicate contract as other set queries. */
 export function initialRoute(question:string):Route{
+    const request=documentRequest(question);
+    if(request&&request.kind!=='summary')return {kind:'metadata',field:request.kind};
     const route=routeQuestion(question);
     if(route.kind==='metadata'&&['count','list','inventory','updates'].includes(route.field))return route;
     if(route.kind==='guidance'&&isCapabilityQuestion(question))return route;

@@ -1,5 +1,8 @@
 # Verification report
 
+> Current status: [submission verification](submission-verification.md) supersedes earlier pending CI/build/deployment statements. The following entries preserve historical development evidence and limitations; they are not the current release gate status.
+
+
 Executed in authoring environment:
 
 - Neon project `flat-union-27227865`, PostgreSQL 17.12, vector extension available 0.8.7. Initial 38 SQL initialization statements succeeded. Migration file checksums match the recorded initialization values.
